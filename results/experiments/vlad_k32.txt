@@ -1,0 +1,7 @@
+
+VLAD K=32 +power  (812 images, 300 queries)
+  mAP:            0.6736
+  precision@5:    0.2253
+  vector size:    4096 floats (16.00 KB per image)
+  encode time:    0.75 ms per image (includes loading cached features)
+  search time:    0.12 ms per query

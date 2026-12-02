@@ -86,3 +86,35 @@
 2. Experiments: VLAD vs. BoW, K = 16 to 256, power normalization on/off, RootSIFT, intra-normalization.
 3. Geometric re-ranking of the top 20: precision@5 and mAP before vs. after, added time.
 4. Result figures and the demo video.
+
+## December 1, 2026 (evening): first results on Holidays
+
+Dataset: first part of INRIA Holidays (jpg1): 812 images, 300 queries. SIFT on images
+resized to 1024 px (average 1,767 keypoints). The vocabulary was learned on the same images
+(no separate training set yet), so numbers are somewhat optimistic.
+
+| Method | mAP | precision@5 |
+|---|---|---|
+| BoW, K = 64 | 0.455 | 0.158 |
+| BoW, K = 1000 | 0.597 | 0.201 |
+| VLAD, K = 64 (power + L2) | 0.684 | 0.230 |
+| VLAD, K = 64, no power normalization | 0.656 | 0.226 |
+| VLAD, K = 64 + intra-normalization | 0.694 | 0.238 |
+| VLAD, K = 64 + RootSIFT | 0.703 | 0.239 |
+| VLAD, K = 64 + geometric re-ranking (top 20) | 0.752 | 0.249 |
+| VLAD, K = 64 + RootSIFT + geometric re-ranking | 0.776 | 0.261 |
+
+VLAD vocabulary size: K = 16: 0.637, 32: 0.674, 64: 0.684, 128: 0.708, 256: 0.725 mAP.
+
+Findings:
+- VLAD clearly beats Bag-of-Words, even BoW with a 1,000-word vocabulary.
+- Larger vocabularies help, at the cost of memory (8 KB to 128 KB per image).
+- Power normalization adds 2.8 mAP points.
+- Geometric re-ranking of the top 20 adds 6.8 mAP points for about 150 ms per query
+  (VLAD search alone takes about 0.2 ms).
+- Best setting so far: RootSIFT + VLAD (K = 64) + re-ranking, mAP 0.776.
+
+Next steps:
+1. Finish downloading jpg2 and re-run all experiments on the full 1,491 images.
+2. Learn the vocabulary on a separate image set.
+3. Result figures and demo video.
