@@ -23,7 +23,7 @@
 3. Implement k-means to generate a visual vocabulary.
 4. Begin VLAD encoding.
 
-## November 23, 2026 (Meghana Reddy Gavinolla)
+## November 23, 2026
 
 ### Completed
 
@@ -52,3 +52,37 @@
 2. Tune the ratio threshold and RANSAC threshold.
 3. Compare homography vs. fundamental matrix.
 4. Connect the verifier to the VLAD top-20 list after VLAD encoding is ready.
+
+## December 1, 2026
+
+### Completed
+
+- Built the full retrieval pipeline in C++ / OpenCV:
+  - `HolidaysDataset`: loads Holidays; queries and correct matches come from the file names.
+  - `FeatureExtractor`: SIFT on images resized to 1024 px (up to 2,000 keypoints), RootSIFT option,
+    and a binary on-disk cache so SIFT runs only once per image.
+  - `Codebook`: k-means visual vocabulary (k-means++ init) on sampled descriptors; nearest-word assignment.
+  - `VLADEncoder`: residual sums per visual word, power normalization (alpha = 0.5), optional
+    intra-normalization, L2 normalization.
+  - `BowEncoder`: tf-idf Bag-of-Words baseline.
+  - `ImageIndex` and `Evaluator`: ranking of the whole database, mAP and precision@5 with the
+    Holidays protocol (the query is removed from its own results).
+  - Geometric re-ranking of the VLAD top R plugged into evaluation and search.
+- New main program `vlad_search` with `extract`, `vocab`, `evaluate` and `search` commands
+  (`search` saves a result grid: green = correct, red = wrong).
+- Added `eval_verifier` to test the verifier on Holidays pairs and tune its settings.
+- Reorganized CMake: one core library (`vlad_core`) shared by all programs.
+
+### Testing
+
+- Checked every command end to end on a small synthetic dataset (30 scenes, 74 images,
+  vocabulary learned on a separate set of 15 images). Power normalization raised mAP from
+  0.81 to 1.00 there, and VLAD (K = 16) beat BoW (K = 200, mAP 0.74). These numbers only
+  confirm the code works; the real results will come from Holidays.
+
+### Next Steps
+
+1. Run `extract`, `vocab` and `evaluate` on the full Holidays dataset.
+2. Experiments: VLAD vs. BoW, K = 16 to 256, power normalization on/off, RootSIFT, intra-normalization.
+3. Geometric re-ranking of the top 20: precision@5 and mAP before vs. after, added time.
+4. Result figures and the demo video.

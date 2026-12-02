@@ -2,7 +2,6 @@
 // Stage 2 of our retrieval system: re-checks VLAD's top candidates with
 // keypoint matching + RANSAC, and re-ranks them by geometric consistency.
 //
-// Author: Meghana Reddy Gavinolla
 
 #pragma once
 

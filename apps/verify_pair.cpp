@@ -1,5 +1,5 @@
 // verify_pair.cpp
-// Test program for the GeometricVerifier (Meghana's part).
+// Test program for the GeometricVerifier.
 //
 // Usage:
 //   verify_pair selftest <image>
@@ -14,7 +14,6 @@
 //       Treats the candidates as a VLAD shortlist (in the given order) and prints
 //       the order before and after geometric re-ranking.
 //
-// Author: Meghana Reddy Gavinolla
 
 #include <iomanip>
 #include <iostream>

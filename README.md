@@ -1,96 +1,114 @@
 # Image Search Using VLAD
 
 **Course:** CSS 587 - Computer Vision  
-**Student:** Nityasree Bellamkonda & Meghana Reddy Gavinolla
+**Students:** Nityasree Bellamkonda & Meghana Reddy Gavinolla  
 **Semester:** Autumn 2026
 
 ## Project Overview
 
-This project implements an image retrieval system using
-Vector of Locally Aggregated Descriptors (VLAD).
+This project implements an image retrieval system using the
+Vector of Locally Aggregated Descriptors (VLAD). Given a query image,
+it returns the five most similar images from the INRIA Holidays dataset.
 
-The goal is to retrieve the five most similar images
-from a dataset given a query image.
+The search has two stages:
+
+1. **VLAD retrieval (fast):** every image is one vector; the whole
+   database is ranked by similarity to the query.
+2. **Geometric re-ranking (careful):** the top candidates are checked with
+   SIFT matching + RANSAC and re-ranked by the number of geometrically
+   consistent matches (inliers).
 
 ## Research Paper
 
-Jégou et al., "Aggregating Local Descriptors into a
-Compact Image Representation," CVPR 2010.
+H. Jégou, M. Douze, C. Schmid, and P. Pérez, "Aggregating Local Descriptors
+into a Compact Image Representation," CVPR 2010 (extended in IEEE TPAMI 2012).
 
-## Implementation Plan
+## Pipeline
 
-1. Image loading and preprocessing
-2. SIFT feature extraction
-3. K-means visual vocabulary generation
-4. VLAD descriptor encoding
-5. Image similarity calculation
-6. Top-5 image retrieval
-7. Performance evaluation and comparison
+    Images -> SIFT (cached) -> k-means vocabulary -> VLAD encoding
+           -> power + L2 normalization -> ranking -> geometric re-ranking -> top 5
 
-## Current Progress
+## Code Structure
 
-### November 16, 2026
+| File | What it does |
+|---|---|
+| `src/HolidaysDataset.*` | Lists Holidays images; queries and ground truth come from the file names |
+| `src/FeatureExtractor.*` | SIFT (images resized to 1024 px), RootSIFT option, on-disk feature cache |
+| `src/Codebook.*` | k-means visual vocabulary; nearest visual word for each descriptor |
+| `src/Encoders.*` | `VLADEncoder` (residual sums, power and intra-normalization, L2) and `BowEncoder` (tf-idf baseline) |
+| `src/Retrieval.*` | `ImageIndex` (all vectors in one matrix, ranking) and `Evaluator` (mAP, precision@5) |
+| `src/GeometricVerifier.*` | Ratio-test matching, RANSAC (homography or fundamental matrix), scoring, re-ranking, match drawing |
+| `apps/vlad_search.cpp` | Main program: `extract`, `vocab`, `evaluate`, `search` |
+| `apps/verify_pair.cpp` | Tests the verifier on image pairs |
+| `apps/eval_verifier.cpp` | Evaluates the verifier on Holidays (pair test, threshold tuning, simulated shortlist) |
+| `src/main.cpp` | First SIFT test on the sample image (`sift_demo`) |
 
-- Created the C++ project structure.
-- Configured CMake with OpenCV 4.5.5.
-- Implemented SIFT feature extraction.
-- Successfully detected 616 keypoints in a test image.
-- Generated 616 descriptors, each with 128 dimensions.
-- Saved a visualization of the detected keypoints.
+## Build
 
-### November 23, 2026 (Meghana: geometric verification)
+On macOS with Homebrew OpenCV:
 
-- Added the `GeometricVerifier` class (`src/GeometricVerifier.h/.cpp`).
-  - SIFT matching with `knnMatch` (k = 2) and Lowe's ratio test (0.75).
-  - RANSAC model fitting with `cv::findHomography` (or `cv::findFundamentalMat`).
-  - Scoring by inlier count, and stable re-ranking of VLAD candidates.
-  - Match visualization: inliers in green, outliers in red.
-- Added the `verify_pair` test program (`apps/verify_pair.cpp`) with
-  `selftest`, `pair` and `rerank` modes.
-- Self-test on the sample image: a warped copy gave 243 good matches and
-  227 inliers (accepted); an unrelated image gave 1 match and 0 inliers
-  (rejected). Re-ranking moved the correct image to rank 1.
+    cmake -S . -B build
+    cmake --build build
 
-![Geometric verification self-test](results/selftest_same.jpg)
+If OpenCV is installed elsewhere, add `-DOpenCV_DIR=<path to lib/cmake/opencv4>`
+to the first command.
 
-## Initial Result
+## Data
+
+Download the INRIA Holidays images (`jpg1.tar.gz` and `jpg2.tar.gz`) from
+https://lear.inrialpes.fr/~jegou/data.php.html and extract them so the images
+are in `data/holidays/jpg/` (this folder is not committed).
+
+    mkdir -p data/holidays
+    tar -xzf jpg1.tar.gz -C data/holidays
+    tar -xzf jpg2.tar.gz -C data/holidays
+
+## Running
+
+    # 1. SIFT for all images (cached in cache/, done once)
+    ./build/vlad_search extract  --images data/holidays/jpg
+
+    # 2. Visual vocabulary (K = 64)
+    ./build/vlad_search vocab    --images data/holidays/jpg --k 64
+
+    # 3. Evaluation: mAP and precision@5
+    ./build/vlad_search evaluate --images data/holidays/jpg --vocab cache/vocab_k64.yml
+    ./build/vlad_search evaluate --images data/holidays/jpg --vocab cache/vocab_k64.yml --rerank 20
+
+    # 4. Search with a result grid (green = correct, red = wrong)
+    ./build/vlad_search search   --images data/holidays/jpg --vocab cache/vocab_k64.yml --query 100000.jpg --rerank 20
+
+Useful options: `--method bow` (Bag-of-Words baseline), `--power 1` (turn off
+power normalization), `--rootsift`, `--intra`, `--train-images DIR` (learn the
+vocabulary on a separate image set), `--csv FILE` (per-query results).
+See the top of `apps/vlad_search.cpp` for the full list.
+
+## Experiments
+
+| Experiment | Command |
+|---|---|
+| VLAD vs. Bag-of-Words | `evaluate ... --method vlad` vs. `--method bow` (with a larger K for BoW) |
+| Vocabulary size | `vocab --k 16 / 32 / 64 / 128 / 256`, then `evaluate` |
+| Power normalization | `evaluate ... --power 1` vs. default `0.5` |
+| RootSIFT, intra-normalization | `vocab ... --rootsift` + `evaluate ... --rootsift`, and `--intra` |
+| Geometric re-ranking | `evaluate ... --rerank 20` (precision@5 and mAP before vs. after) |
+| Verifier settings | `./build/eval_verifier --images data/holidays/jpg --queries 100` |
+
+## Results So Far
+
+### SIFT on the sample image
+
+616 keypoints, descriptor matrix 616 x 128.
 
 ![SIFT Keypoints](results/sift_keypoints.jpg)
 
-## Build Instructions
+### Geometric verification self-test
 
-Configure the project:
+A warped copy of the sample image: 243 good matches, 227 inliers (accepted).
+An unrelated image: 1 match, 0 inliers (rejected).
 
-    cmake -S . -B build -DOpenCV_DIR=/Users/nityabellamkonda/opencv-4.5.5-install/lib/cmake/opencv4
+![Geometric verification self-test](results/selftest_same.jpg)
 
-Build the program:
+## Progress Log
 
-    cmake --build build
-
-Run:
-
-    ./build/vlad_search
-
-## Geometric Verification Test Program
-
-After building, run from the project folder:
-
-    ./build/verify_pair selftest data/sample/test.jpg
-    ./build/verify_pair pair data/holidays/100000.jpg data/holidays/100001.jpg --out results/matches.jpg
-    ./build/verify_pair rerank data/holidays/100000.jpg data/holidays/100001.jpg data/holidays/100100.jpg
-
-Options for `pair`: `--model H|F` (homography or fundamental matrix),
-`--ratio 0.75`, `--thresh 5`, `--out <file>`.
-
-On macOS with Homebrew OpenCV, `cmake -S . -B build` finds OpenCV without
-setting `OpenCV_DIR`.
-
-## Next Steps
-
-- Extract SIFT descriptors from multiple images.
-- Implement k-means clustering.
-- Generate VLAD representations.
-- Begin testing image retrieval.
-- Test geometric verification on Holidays image pairs and tune the ratio and RANSAC threshold.
-- Connect the verifier to the VLAD top-20 list once VLAD encoding is ready.
-
+See [`docs/progress.md`](docs/progress.md).

@@ -1,5 +1,4 @@
 // GeometricVerifier.cpp
-// Author: Meghana Reddy Gavinolla
 
 #include "GeometricVerifier.h"
 
