@@ -112,3 +112,84 @@ An unrelated image: 1 match, 0 inliers (rejected).
 ## Progress Log
 
 See [`docs/progress.md`](docs/progress.md).
+
+## Final Evaluation
+
+The final evaluation uses the complete INRIA Holidays dataset
+containing 1,491 images and 500 queries. The visual vocabulary
+is trained separately using 2,020 Caltech-101 images.
+
+### Main Results
+
+| Method | mAP | Precision@5 |
+|---|---:|---:|
+| VLAD (K=64) | 58.86% | 21.76% |
+| VLAD + Homography | 63.84% | 23.60% |
+| VLAD + Fundamental Matrix | 66.57% | 24.64% |
+| RootSIFT + VLAD + Homography | 66.18% | 24.76% |
+| VLAD + Ratio-weighted Homography | 62.51% | 23.20% |
+
+Geometric verification improves overall retrieval accuracy.
+The fundamental matrix achieves the highest mAP among the
+tested configurations.
+
+### Reproducing the Experiments
+
+Download and extract the Holidays and Caltech-101 datasets.
+Place the Caltech-101 category folders inside
+`data/raw/caltech/101_ObjectCategories/`.
+
+```bash
+python3 scripts/prepare_training.py
+
+./build/vlad_search extract --images data/holidays/jpg --cache cache/final
+
+./build/vlad_search vocab --images data/holidays/jpg --train-images data/raw/training --cache cache/final --k 64 --sample 100000
+
+mkdir -p results/final
+
+./build/vlad_search evaluate --images data/holidays/jpg --cache cache/final --vocab cache/final/vocab_k64.yml --rerank 20 --csv results/final/vlad_k64_per_query.csv | tee results/final/vlad_k64_rerank20.txt
+
+bash scripts/run_final_experiments.sh
+
+python3 scripts/summarize_final.py
+python3 scripts/generate_examples.py
+```
+
+### Experimental Results
+
+- [Complete Results](results/final/summary.md)
+- [Results CSV](results/final/summary.csv)
+- [Per-query Evaluation](results/final/vlad_k64_per_query.csv)
+
+### Vocabulary Size Comparison
+
+![Vocabulary Comparison](results/final/vocabulary_comparison.png)
+
+### Retrieval Method Comparison
+
+![Method Comparison](results/final/method_comparison.png)
+
+### Accuracy and Runtime Trade-off
+
+![Reranking Trade-off](results/final/reranking_tradeoff.png)
+
+### Successful Retrieval Example
+
+![Improved Retrieval](results/final/comparison_improved.png)
+
+### Failure Case
+
+![Failure Case](results/final/comparison_failure.png)
+
+### Geometric Feature Matching
+
+![Geometric Matches](results/final/geometric_matches.jpg)
+
+### External Query Demonstration
+
+The system also supports query images outside the indexed dataset.
+This example uses a cropped version of a Holidays image to
+demonstrate external query functionality.
+
+![External Query](results/final/external_query_result.jpg)

@@ -1,0 +1,2 @@
+Training k-means: K = 128 on 98883 descriptors from 2020 images
+Saved cache/final/vocab_k128.yml  (1.4 s)

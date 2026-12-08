@@ -1,0 +1,7 @@
+
+BoW K=1000  (1491 images, 500 queries)
+  mAP:            0.5107
+  precision@5:    0.1888
+  vector size:    1000 floats (3.91 KB per image)
+  encode time:    2.62 ms per image (includes loading cached features)
+  search time:    0.14 ms per query

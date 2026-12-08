@@ -1,0 +1,21 @@
+  re-ranked 50 / 500 queries
+  re-ranked 100 / 500 queries
+  re-ranked 150 / 500 queries
+  re-ranked 200 / 500 queries
+  re-ranked 250 / 500 queries
+  re-ranked 300 / 500 queries
+  re-ranked 350 / 500 queries
+  re-ranked 400 / 500 queries
+  re-ranked 450 / 500 queries
+  re-ranked 500 / 500 queries
+
+VLAD K=64 +power  (1491 images, 500 queries)
+  mAP:            0.5886
+  precision@5:    0.2176
+  with geometric re-ranking of top 20:
+  mAP:            0.6384
+  precision@5:    0.2360
+  vector size:    8192 floats (32.00 KB per image)
+  encode time:    1.76 ms per image (includes loading cached features)
+  search time:    1.72 ms per query
+  re-rank time:   140.30 ms per query

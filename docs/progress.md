@@ -59,17 +59,13 @@
 
 - Built the full retrieval pipeline in C++ / OpenCV:
   - `HolidaysDataset`: loads Holidays; queries and correct matches come from the file names.
-  - `FeatureExtractor`: SIFT on images resized to 1024 px (up to 2,000 keypoints), RootSIFT option,
-    and a binary on-disk cache so SIFT runs only once per image.
+  - `FeatureExtractor`: SIFT on images resized to 1024 px (up to 2,000 keypoints), RootSIFT option, and a binary on-disk cache so SIFT runs only once per image.
   - `Codebook`: k-means visual vocabulary (k-means++ init) on sampled descriptors; nearest-word assignment.
-  - `VLADEncoder`: residual sums per visual word, power normalization (alpha = 0.5), optional
-    intra-normalization, L2 normalization.
+  - `VLADEncoder`: residual sums per visual word, power normalization (alpha = 0.5), optional intra-normalization, L2 normalization.
   - `BowEncoder`: tf-idf Bag-of-Words baseline.
-  - `ImageIndex` and `Evaluator`: ranking of the whole database, mAP and precision@5 with the
-    Holidays protocol (the query is removed from its own results).
+  - `ImageIndex` and `Evaluator`: ranking of the whole database, mAP and precision@5 with the Holidays protocol (the query is removed from its own results).
   - Geometric re-ranking of the VLAD top R plugged into evaluation and search.
-- New main program `vlad_search` with `extract`, `vocab`, `evaluate` and `search` commands
-  (`search` saves a result grid: green = correct, red = wrong).
+- New main program `vlad_search` with `extract`, `vocab`, `evaluate` and `search` commands (`search` saves a result grid: green = correct, red = wrong).
 - Added `eval_verifier` to test the verifier on Holidays pairs and tune its settings.
 - Reorganized CMake: one core library (`vlad_core`) shared by all programs.
 
@@ -110,11 +106,88 @@ Findings:
 - VLAD clearly beats Bag-of-Words, even BoW with a 1,000-word vocabulary.
 - Larger vocabularies help, at the cost of memory (8 KB to 128 KB per image).
 - Power normalization adds 2.8 mAP points.
-- Geometric re-ranking of the top 20 adds 6.8 mAP points for about 150 ms per query
-  (VLAD search alone takes about 0.2 ms).
+- Geometric re-ranking of the top 20 adds 6.8 mAP points for about 150 ms per query (VLAD search alone takes about 0.2 ms).
 - Best setting so far: RootSIFT + VLAD (K = 64) + re-ranking, mAP 0.776.
 
 Next steps:
 1. Finish downloading jpg2 and re-run all experiments on the full 1,491 images.
 2. Learn the vocabulary on a separate image set.
 3. Result figures and demo video.
+
+
+## December 7, 2026
+
+**Contributor: Nityasree Bellamkonda**
+
+### Dataset Preparation and Feature Extraction
+
+- Downloaded and extracted both parts of the INRIA Holidays dataset.
+- Verified the complete dataset of 1,491 images and 500 queries.
+- Downloaded Caltech-101 for independent vocabulary training.
+- Prepared a separate training dataset of 2,020 images using reproducible random sampling across 101 object categories.
+- Extracted and cached SIFT descriptors for the complete Holidays dataset.
+- Trained the visual vocabularies using independent training images to avoid training on the evaluation dataset.
+
+### Implementation and Improvements
+
+- Integrated configurable homography and fundamental matrix estimation into the main retrieval pipeline
+- Implemented optional inlier-ratio-weighted scoring.
+- Updated the command-line interface to support the new verification options.
+- Extended the retrieval pipeline to accept external query images.
+- Updated the search visualization to handle external images without known ground-truth labels.
+- Rebuilt and tested the modified C++ implementation using CMake and OpenCV.
+
+### Experimental Evaluation
+
+- Repeated the preliminary experiments on the complete Holidays dataset.
+- Evaluated VLAD vocabulary sizes of 16, 32, 64, 128, and 256.
+- Compared VLAD against Bag-of-Words with vocabulary sizes of 64 and 1,000.
+- Evaluated the effects of power normalization and intra-normalization.
+- Compared standard SIFT and RootSIFT descriptors.
+- Compared homography and fundamental matrix-based geometric verification.
+- Evaluated inlier-count and inlier-ratio-weighted scoring.
+- Compared re-ranking depths of 5, 10, 20, and 50 candidates.
+- Recorded mAP, precision@5, search time, re-ranking time, and vector size.
+- Saved individual query results for further performance analysis.
+
+### Automation and Reproducibility
+
+- Added `prepare_training.py` for reproducible training dataset preparation.
+- Added `run_final_experiments.sh` to automate experimental evaluation.
+- Added `summarize_final.py` to consolidate results and generate graphs.
+- Added `generate_examples.py` to identify and visualize successful and unsuccessful re-ranking cases.
+- Organized final experimental outputs separately from preliminary results.
+
+### Visualization and Testing
+
+- Generated vocabulary size comparison graphs.
+- Generated retrieval accuracy comparison graphs.
+- Generated accuracy versus runtime trade-off graphs.
+- Created before-and-after retrieval comparisons.
+- Identified successful retrieval improvements and failure cases.
+- Visualized geometrically consistent and inconsistent feature matches.
+- Tested external query functionality using a cropped dataset image.
+- Verified generated images, CSV files, and experimental outputs.
+
+### Key Findings
+
+- Baseline VLAD achieved 58.86% mAP.
+- Homography re-ranking improved mAP to 63.84%.
+- Fundamental matrix re-ranking achieved 66.57% mAP, an improvement of 7.71 percentage points over baseline VLAD.
+- RootSIFT with geometric verification achieved 66.18% mAP.
+- Increasing re-ranking depth from 5 to 50 improved mAP from 61.28% to 66.08%, with additional computational cost.
+- Inlier-ratio-weighted scoring performed worse than inlier-count scoring in the tested configuration.
+- Selected failure cases demonstrated that geometric verification does not improve every individual query.
+
+### Documentation
+
+- Updated the README with final evaluation results.
+- Documented the independent vocabulary training procedure.
+- Added experiment reproduction instructions and result visualizations.
+- Recorded implementation changes and experimental observations.
+
+### Next Steps
+
+- Complete resource and AI usage documentation.
+- Record the demonstration video.
+- Prepare the final report.
