@@ -67,12 +67,24 @@ VerificationResult GeometricVerifier::verify(const std::vector<cv::KeyPoint>& qu
         }
     }
 
-    // Step 3: score.
-    r.inlierRatio = r.numGoodMatches > 0 ? static_cast<double>(r.numInliers) / r.numGoodMatches : 0.0;
-    r.validModel = !r.model.empty() && r.numInliers >= params_.minInliers;
-    // First version of the score: the inlier count, but only if the model is trusted.
-    // (We will test whether adding the inlier ratio helps, using precision at 5.)
-    r.score = r.validModel ? static_cast<double>(r.numInliers) : 0.0;
+    // Step 3: Calculate the geometric verification score.
+r.inlierRatio = r.numGoodMatches > 0
+    ? static_cast<double>(r.numInliers) / r.numGoodMatches
+    : 0.0;
+
+r.validModel = !r.model.empty() &&
+               r.numInliers >= params_.minInliers;
+
+r.score = 0.0;
+
+if (r.validModel) {
+    r.score = static_cast<double>(r.numInliers);
+
+    // Optionally weight the score by geometric consistency.
+    if (params_.useRatioScore) {
+        r.score *= r.inlierRatio;
+    }
+}
 
     r.millis = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return r;

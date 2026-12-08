@@ -46,7 +46,8 @@ public:
     struct Params {
         float ratio = 0.75f;           // Lowe's ratio test threshold
         double ransacThreshold = 5.0;  // max reprojection error in pixels
-        int minInliers = 8;            // below this, the model is not trusted
+        int minInliers = 8;
+        bool useRatioScore = false;            // below this, the model is not trusted
         Model model = Model::Homography;
     };
 

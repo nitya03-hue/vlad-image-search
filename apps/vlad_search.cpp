@@ -22,6 +22,8 @@
 //   --power A            power normalization exponent for VLAD (default 0.5; 1 = off)
 //   --intra              intra-normalization for VLAD
 //   --rerank R           geometric re-ranking of the top R (default 0 = off)
+//   --ratio-score       weight the inlier count by the inlier ratio
+//   --fundamental       use fundamental matrix instead of homography
 //   --ratio X            ratio test for re-ranking (default 0.75)
 //   --min-inliers N      inliers needed to accept a candidate (default 8)
 //   --csv FILE           (evaluate) per-query results
@@ -213,8 +215,15 @@ std::vector<int> rerankTop(Context& ctx, const GeometricVerifier& gv, int q, con
 
 GeometricVerifier makeVerifier(const std::map<std::string, std::string>& o) {
     GeometricVerifier::Params p;
+
     p.ratio = std::stof(opt(o, "ratio", "0.75"));
     p.minInliers = std::stoi(opt(o, "min-inliers", "8"));
+    p.useRatioScore = o.count("ratio-score") > 0;
+
+    if (o.count("fundamental") > 0) {
+        p.model = GeometricVerifier::Model::Fundamental;
+    }
+
     return GeometricVerifier(p);
 }
 
