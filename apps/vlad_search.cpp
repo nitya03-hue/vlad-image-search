@@ -193,23 +193,43 @@ bool buildIndex(const std::map<std::string, std::string>& o, Context& ctx, const
     return true;
 }
 
-// Re-ranks the first R results with geometric verification.
-std::vector<int> rerankTop(Context& ctx, const GeometricVerifier& gv, int q, const std::vector<int>& ranked, int R) {
-    ImageFeatures qf = ctx.features(q, ctx.data);
+// Re-ranks the first R results using geometric verification.
+// Precondition: Query features have been extracted.
+// Postcondition: Returns the reordered candidate list.
+std::vector<int> rerankTop(
+    Context& ctx,
+    const GeometricVerifier& gv,
+    const ImageFeatures& qf,
+    const std::vector<int>& ranked,
+    int R) {
+
     std::vector<Candidate> cands;
-    for (int r = 0; r < R && r < static_cast<int>(ranked.size()); ++r) {
+
+    for (int r = 0; r < R &&
+         r < static_cast<int>(ranked.size()); ++r) {
+
         ImageFeatures cf = ctx.features(ranked[r], ctx.data);
+
         Candidate c;
         c.imageId = ranked[r];
         c.vladDistance = r;
         c.keypoints = std::move(cf.keypoints);
         c.descriptors = cf.descriptors;
+
         cands.push_back(std::move(c));
     }
-    std::vector<RankedResult> rr = gv.rerank(qf.keypoints, qf.descriptors, cands);
+
+    std::vector<RankedResult> rr =
+        gv.rerank(qf.keypoints, qf.descriptors, cands);
+
     std::vector<int> out;
-    for (const auto& x : rr) out.push_back(x.imageId);
-    for (size_t r = out.size(); r < ranked.size(); ++r) out.push_back(ranked[r]);
+
+    for (const auto& x : rr)
+        out.push_back(x.imageId);
+
+    for (size_t r = out.size(); r < ranked.size(); ++r)
+        out.push_back(ranked[r]);
+
     return out;
 }
 
@@ -268,7 +288,8 @@ int cmdEvaluate(const std::map<std::string, std::string>& o) {
         double apr = 0, p5r = 0;
         if (R > 0) {
             auto tr = Clock::now();
-            std::vector<int> re = rerankTop(ctx, gv, q, ranked, R);
+            ImageFeatures qf = ctx.features(q, ctx.data);
+            std::vector<int> re = rerankTop(ctx, gv, qf, ranked, R);
             rerankMs += msSince(tr);
             apr = Evaluator::averagePrecision(re, rel); p5r = Evaluator::precisionAt(re, rel, 5);
             sumAPr += apr; sumP5r += p5r;
@@ -299,50 +320,155 @@ int cmdEvaluate(const std::map<std::string, std::string>& o) {
 }
 
 // ---------------------------------------------------------------- search
+// Precondition: A valid dataset, vocabulary and query image are provided.
+// Postcondition: Ranked search results are displayed and saved.
 int cmdSearch(const std::map<std::string, std::string>& o) {
     Context ctx(o);
     if (!ctx.data.load(opt(o, "images", ""))) return 1;
+
     Codebook cb;
-    if (!cb.load(opt(o, "vocab", ""))) { std::cerr << "Could not load vocabulary (--vocab)" << std::endl; return 1; }
+    if (!cb.load(opt(o, "vocab", ""))) {
+        std::cerr << "Could not load vocabulary" << std::endl;
+        return 1;
+    }
+
     VLADEncoder::Params vp;
     vp.powerAlpha = std::stof(opt(o, "power", "0.5"));
     vp.intraNorm = o.count("intra") > 0;
+
     VLADEncoder vlad(cb, vp);
     BowEncoder bow(cb);
     Built b;
+
+    // Identify whether the query belongs to the dataset.
+    std::string queryPath = opt(o, "query", "");
+    std::string qname = fs::path(queryPath).filename().string();
+
+    int q = -1;
+
+    for (int i = 0; i < ctx.data.size(); ++i) {
+        std::error_code ec;
+
+        bool sameFile = fs::equivalent(
+            queryPath, ctx.data.images()[i].path, ec);
+
+        if (sameFile ||
+            (!fs::exists(queryPath) &&
+             !fs::path(queryPath).has_parent_path() &&
+             ctx.data.images()[i].name == qname)) {
+            q = i;
+            break;
+        }
+    }
+
+    ImageFeatures qf;
+
+    if (q >= 0) {
+        queryPath = ctx.data.images()[q].path;
+        qf = ctx.features(q, ctx.data);
+    } else {
+        qf = ctx.extractor.extract(queryPath);
+    }
+
+    if (qf.descriptors.empty()) {
+        std::cerr << "No features found in query image" << std::endl;
+        return 1;
+    }
+
     buildIndex(o, ctx, cb, b, bow, vlad);
 
-    // Find the query in the dataset by file name.
-    std::string qname = fs::path(opt(o, "query", "")).filename().string();
-    int q = -1;
-    for (int i = 0; i < ctx.data.size(); ++i) if (ctx.data.images()[i].name == qname) q = i;
-    if (q < 0) { std::cerr << "Query must be one of the dataset images, e.g. --query 100000.jpg" << std::endl; return 1; }
+    // Encode the query using the same vocabulary.
+    cv::Mat queryVector;
 
+    if (q >= 0) {
+        queryVector = b.vectors[q];
+    } else {
+        cv::Mat descriptors = ctx.encodingDescriptors(qf);
+
+        if (opt(o, "method", "vlad") == "bow") {
+            queryVector = bow.weight(bow.histogram(descriptors));
+        } else {
+            queryVector = vlad.encode(descriptors);
+        }
+    }
+
+    // Retrieve and optionally re-rank candidates.
     std::vector<int> ranked;
-    for (const auto& r : b.index.search(b.vectors[q])) if (r.first != q) ranked.push_back(r.first);
+
+    for (const auto& r : b.index.search(queryVector)) {
+        if (r.first != q) {
+            ranked.push_back(r.first);
+        }
+    }
+
     const int R = std::stoi(opt(o, "rerank", "0"));
-    if (R > 0) ranked = rerankTop(ctx, makeVerifier(o), q, ranked, R);
+
+    if (R > 0) {
+        ranked = rerankTop(ctx, makeVerifier(o), qf, ranked, R);
+    }
 
     const int top = std::stoi(opt(o, "top", "5"));
     const int H = 240;
-    auto tile = [&](int idx, cv::Scalar border) {
-        cv::Mat im = cv::imread(ctx.data.images()[idx].path);
+
+    // Prepare images for visualization.
+    auto tile = [&](const std::string& path, cv::Scalar border) {
+        cv::Mat im = cv::imread(path);
+
+        if (im.empty()) return im;
+
         double s = static_cast<double>(H) / im.rows;
         cv::resize(im, im, cv::Size(), s, s, cv::INTER_AREA);
-        cv::copyMakeBorder(im, im, 6, 6, 6, 6, cv::BORDER_CONSTANT, border);
+
+        cv::copyMakeBorder(im, im, 6, 6, 6, 6,
+                           cv::BORDER_CONSTANT, border);
+
         return im;
     };
-    cv::Mat grid = tile(q, cv::Scalar(255, 160, 60));
-    std::cout << "Query " << qname << (R > 0 ? "  (re-ranked top " + std::to_string(R) + ")" : "") << std::endl;
-    for (int r = 0; r < top && r < static_cast<int>(ranked.size()); ++r) {
-        bool ok = ctx.data.sameScene(q, ranked[r]);
-        std::cout << "  " << r + 1 << ". " << ctx.data.images()[ranked[r]].name << (ok ? "  correct" : "  wrong") << std::endl;
-        cv::hconcat(grid, tile(ranked[r], ok ? cv::Scalar(0, 200, 0) : cv::Scalar(0, 0, 230)), grid);
+
+    cv::Mat grid = tile(queryPath, cv::Scalar(0, 165, 255));
+
+    if (grid.empty()) return 1;
+
+    std::cout << "Query: " << qname << std::endl;
+
+    for (int r = 0; r < top &&
+         r < static_cast<int>(ranked.size()); ++r) {
+
+        int idx = ranked[r];
+        cv::Scalar color(150, 150, 150);
+        std::string label = "";
+
+        // Ground truth is available only for dataset queries.
+        if (q >= 0) {
+            bool ok = ctx.data.sameScene(q, idx);
+            color = ok ? cv::Scalar(0, 200, 0)
+                       : cv::Scalar(0, 0, 230);
+
+            label = ok ? " correct" : " wrong";
+        }
+
+        std::cout << r + 1 << ". "
+                  << ctx.data.images()[idx].name
+                  << label << std::endl;
+
+        cv::Mat result = tile(ctx.data.images()[idx].path, color);
+
+        if (!result.empty()) {
+            cv::hconcat(grid, result, grid);
+        }
     }
-    std::string out = opt(o, "out", "results/search_" + fs::path(qname).stem().string() + ".jpg");
-    if (fs::path(out).has_parent_path()) fs::create_directories(fs::path(out).parent_path());
-    cv::imwrite(out, grid);
-    std::cout << "Saved " << out << "  (orange = query, green = correct, red = wrong)" << std::endl;
+
+    std::string out = opt(o, "out",
+        "results/search_" + fs::path(qname).stem().string() + ".jpg");
+
+    if (fs::path(out).has_parent_path()) {
+        fs::create_directories(fs::path(out).parent_path());
+    }
+
+    if (!cv::imwrite(out, grid)) return 1;
+
+    std::cout << "Saved " << out << std::endl;
+
     return 0;
 }
 
