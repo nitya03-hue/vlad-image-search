@@ -191,3 +191,26 @@ Next steps:
 - Complete resource and AI usage documentation.
 - Record the demonstration video.
 - Prepare the final report.
+## December 10, 2026
+
+### Completed
+
+- Added `scripts/analyze_per_query.py`, a per-query analysis of geometric re-ranking. It reads the
+  per-query CSV from `vlad_search evaluate --csv` and reports how many queries improved, got worse
+  or stayed the same, the gain by number of correct images, and the most improved and worst queries.
+- Generated `results/final/per_query_analysis.md` and `results/final/per_query_ap_change.png`
+  (VLAD K = 64, homography re-ranking of the top 20, full Holidays dataset).
+- Removed stray backup files from `results/final/` and added `*~` to `.gitignore`.
+
+### Findings
+
+- Re-ranking improved 100 of 500 queries (20%), left 356 unchanged (71%) and made 44 worse (8.8%).
+- When it helps, the gain is large: +0.37 AP on average, often moving the correct image from
+  rank 10-20 to rank 1. The number of queries with perfect AP rose from 207 to 246.
+- Most of the queries that got worse had the correct image at rank 1 already, but a wrong candidate
+  received more inliers. These are useful failure cases for the report.
+
+### Next Steps
+
+1. Look at the worst queries visually to explain why the wrong images got more inliers.
+2. Final report and demonstration video.
